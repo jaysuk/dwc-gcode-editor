@@ -40,25 +40,28 @@
  * comment) and is never excluded. Omitting `machineMode` entirely (the default) offers every command
  * in the dictionary — an honest "I don't know the current mode" default, not a guess.
  *
- * **Parameter completions carry a `paramInfoBox` hoverbox** (see that function) — a real
- * `.cm-completionInfo` panel, boxed and scrollable, listing every parameter the current command
- * accepts, one per row, in full. Without it, a parameter's own `detail` text is the only place its
- * description appears, and that's a single non-wrapping list row (`@codemirror/autocomplete`'s own
- * base theme ellipsis-clips it) — fine for one short param, not for a command with several or a
- * description too long to fit. `gcodeCompletion()` bundles the styling (`gcodeParamInfoTheme`)
- * automatically; a host composing `createGcodeCompletionSource()` into its own `autocompletion()`
- * call needs to add that extension itself.
+ * **One box, one row per entry.** The list itself is the reference view: rows wrap, so a long parameter description is
+ * read in full where it stands. There is deliberately no second `info` panel beside it: it repeated every row, and in a
+ * narrow editor (a grid tile, a split pane) CM6 had nowhere to put it but on top of the list.
+ *
+ * **Everything that is not a command or a parameter letter** (variables, globals, object-model paths, functions, meta
+ * keywords) is `expressionCompletion.ts`, asked first.
+ *
+ * **`getFirmwareVersion` hides what the machine does not have**: a command or letter added after that release, or removed
+ * before it, is not offered (`M25.1` on 3.7.0). Unknown version = offer everything.
  */
 
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
 import { autocompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { lexLine, type LexedCommand, type MachineMode } from "dwc-gcode-core";
+import { compareFirmwareVersions, lexLine, parseFirmwareVersion, type LexedCommand, type MachineMode } from "dwc-gcode-core";
 import { COMMANDS, commandSpec } from "dwc-gcode-core/dictionary/commands";
 import type { CommandSpec, ParamSpec } from "dwc-gcode-core/dictionary/schema";
 
-export interface GcodeCompletionOptions {
+import { expressionCompletions, type ExpressionCompletionOptions } from "./expressionCompletion.js";
+
+export interface GcodeCompletionOptions extends ExpressionCompletionOptions {
 	/** Restrict command-code completions to those valid in this mode (plus mode-agnostic commands).
 	 *  Omit to offer every command regardless of mode — see the module doc comment. */
 	machineMode?: MachineMode;
@@ -74,8 +77,15 @@ function commandCompletion(spec: CommandSpec): Completion {
 	return { label: spec.code, type: "keyword", detail: describeCommand(spec) };
 }
 
-function buildCommandOptions(machineMode?: MachineMode): ReadonlyArray<Completion> {
-	const specs = Object.values(COMMANDS);
+/** Whether something dated `since`/`until` (first and last release that has it) exists on `version`. */
+function onFirmware(item: { since?: string; until?: string }, version: string | undefined): boolean {
+	if (version === undefined || parseFirmwareVersion(version) === null) return true;
+	if (item.since !== undefined && compareFirmwareVersions(version, item.since) < 0) return false;
+	return item.until === undefined || compareFirmwareVersions(version, item.until) <= 0;
+}
+
+function buildCommandOptions(machineMode: MachineMode | undefined, version: string | undefined): ReadonlyArray<Completion> {
+	const specs = Object.values(COMMANDS).filter((s) => onFirmware(s, version));
 	const inMode = machineMode === undefined
 		? specs
 		: specs.filter((s) => s.machineModes === undefined || s.machineModes.includes(machineMode));
@@ -89,83 +99,48 @@ function describeParam(p: ParamSpec): string {
 	return `${p.description}${range}`;
 }
 
-/**
- * The parameter completion list's `detail` (one command's full description, inline, after the
- * letter) is a single non-wrapping row (`@codemirror/autocomplete`'s own base theme sets
- * `overflowX: hidden; textOverflow: ellipsis` on every `<li>`) - fine for a short description, but a
- * long one (or a command with many parameters at once, e.g. `G1`'s `X`/`Y`/`Z`/`E`/`F`/`H`) either
- * gets clipped mid-sentence or needs scrolling through a cramped 10em-tall list to see them all. This
- * builds the same "hoverbox" Monaco's own suggest widget shows beside the highlighted item
- * (`@codemirror/autocomplete`'s `info` panel - a real `.cm-tooltip`, not a re-implementation) but
- * filled with EVERY parameter the command accepts, one per row, full text, never truncated - the
- * boxed, one-parameter-per-line reference view asked for, rather than the single clipped inline row.
- * The row matching `activeLetter` (the completion this info box is attached to) is bolded, the same
- * way Monaco's own parameter-hint widget highlights the active parameter.
- */
-function paramInfoBox(spec: CommandSpec, activeLetter: string): () => Node {
-	return (): Node => {
-		const box = document.createElement("div");
-		box.className = "cm-gcodeParamInfo";
-		for (const param of spec.parameters) {
-			const row = document.createElement("div");
-			row.className = "cm-gcodeParamInfoRow";
-			if (param.letter.toUpperCase() === activeLetter.toUpperCase()) {
-				row.classList.add("cm-gcodeParamInfoRow-active");
-			}
-			const letter = document.createElement("span");
-			letter.className = "cm-gcodeParamInfoLetter";
-			letter.textContent = param.letter;
-			const desc = document.createElement("span");
-			desc.className = "cm-gcodeParamInfoDesc";
-			desc.textContent = describeParam(param);
-			row.append(letter, desc);
-			box.appendChild(row);
-		}
-		return box;
-	};
+function paramCompletion(p: ParamSpec): Completion {
+	return { label: p.letter, type: "property", detail: describeParam(p) };
 }
 
-function paramCompletion(p: ParamSpec, spec: CommandSpec): Completion {
-	return { label: p.letter, type: "property", detail: describeParam(p), info: paramInfoBox(spec, p.letter) };
-}
+const TOOLTIP_CLASS = "cm-gcodeCompletion";
+const LIST = `.cm-tooltip.cm-tooltip-autocomplete.${TOOLTIP_CLASS} > ul`;
 
 /**
- * Styling for `paramInfoBox`'s DOM, and a little extra room for the `.cm-completionInfo` panel
- * itself (CM6's own default is a fixed `max-width: 400px`, sized for a short prose blurb, not a
- * multi-row parameter table). Bundled into `gcodeCompletion()` automatically; a host that instead
- * composes `createGcodeCompletionSource()` into its own `autocompletion({override: [...]})` call
- * (the module doc comment's documented alternative) needs to add this extension itself for the
- * hoverbox to be styled - it has no effect on anything but the classes `paramInfoBox` creates, so
- * it's harmless to include even when nothing uses it.
+ * Rows that wrap instead of being cut off, in a list tall enough to be worth reading. The selectors carry the extra
+ * tooltip class so they win over `@codemirror/autocomplete`'s own base theme whatever order the two are added in.
+ * Bundled into `gcodeCompletion()`; a host composing `createGcodeCompletionSource()` into its own `autocompletion()`
+ * call adds this and passes `tooltipClass: () => "cm-gcodeCompletion"`.
  */
-export const gcodeParamInfoTheme: Extension = EditorView.baseTheme({
-	".cm-tooltip.cm-completionInfo": {
-		maxWidth: "min(90vw, 26em)",
-	},
-	".cm-gcodeParamInfo": {
-		display: "flex",
-		flexDirection: "column",
-		maxHeight: "16em",
-		overflowY: "auto",
-		fontFamily: "monospace",
-	},
-	".cm-gcodeParamInfoRow": {
-		display: "flex",
-		gap: "0.6em",
-		alignItems: "baseline",
+export const gcodeCompletionTheme: Extension = EditorView.baseTheme({
+	// The tooltip is mounted on <body> and CM6 sets only its background, so without these the text takes the page's colour.
+	[`&light .cm-tooltip.cm-tooltip-autocomplete.${TOOLTIP_CLASS}`]: { color: "#1f1f1f" },
+	[`&dark .cm-tooltip.cm-tooltip-autocomplete.${TOOLTIP_CLASS}`]: { color: "#e6e6e6" },
+	[LIST]: {
 		whiteSpace: "normal",
-		padding: "1px 0",
+		maxWidth: "min(92vw, 38em)",
+		maxHeight: "min(22em, 45vh)",
 	},
-	".cm-gcodeParamInfoRow-active": {
+	[`${LIST} > li`]: {
+		display: "flex",
+		alignItems: "baseline",
+		gap: "0.8em",
+		padding: "2px 6px",
+		lineHeight: "1.35",
+	},
+	// A host's editor theme can draw the highlighted row dimmer than the rest (one-dark does), which reads as disabled.
+	[`${LIST} > li[aria-selected]`]: { backgroundColor: "#1177cc", color: "#ffffff" },
+	[`${LIST} > li > .cm-completionLabel`]: {
+		flex: "0 0 auto",
+		minWidth: "1.5em",
 		fontWeight: "bold",
 	},
-	".cm-gcodeParamInfoLetter": {
-		flex: "0 0 auto",
-		minWidth: "1.4em",
-		opacity: "0.75",
-	},
-	".cm-gcodeParamInfoDesc": {
+	[`${LIST} > li > .cm-completionDetail`]: {
 		flex: "1 1 auto",
+		marginLeft: "0",
+		fontStyle: "normal",
+		opacity: "0.8",
+		overflowWrap: "anywhere",
 	},
 });
 
@@ -185,7 +160,7 @@ function commandCodeCompletions(
 }
 
 function paramLetterCompletions(
-	context: CompletionContext, lineFrom: number, posInLine: number, cmd: LexedCommand,
+	context: CompletionContext, lineFrom: number, posInLine: number, cmd: LexedCommand, version: string | undefined,
 ): CompletionResult | null {
 	const spec = commandSpec(cmd.code);
 	if (spec === null || spec.parameters.length === 0) return null;
@@ -211,8 +186,8 @@ function paramLetterCompletions(
 	}
 
 	const options = spec.parameters
-		.filter((p) => !usedLetters.has(p.letter.toUpperCase()))
-		.map((p) => paramCompletion(p, spec));
+		.filter((p) => !usedLetters.has(p.letter.toUpperCase()) && onFirmware(p, version))
+		.map(paramCompletion);
 	if (options.length === 0) return null;
 	return { from, options, validFor: /^[A-Za-z]?$/ };
 }
@@ -223,22 +198,33 @@ function paramLetterCompletions(
  * alongside other sources, or drive it directly in a test the way this package's own tests do.
  */
 export function createGcodeCompletionSource(options: GcodeCompletionOptions = {}): CompletionSource {
-	const commandOptions = buildCommandOptions(options.machineMode);
+	// The command list is the same until the firmware version changes (a reconnect to another board).
+	let cached: { version: string | undefined; options: ReadonlyArray<Completion> } | null = null;
 
 	return (context: CompletionContext): CompletionResult | null => {
+		const expression = expressionCompletions(context, options);
+		if (expression !== undefined) return expression;
+
 		const line = context.state.doc.lineAt(context.pos);
 		const posInLine = context.pos - line.from;
 		const lexed = lexLine(line.text);
 		const cmd = commandAt(lexed.commands, posInLine);
 		if (cmd === null) return null;
 
-		return commandCodeCompletions(context, line.from, cmd, commandOptions)
-			?? paramLetterCompletions(context, line.from, posInLine, cmd);
+		const version = options.getFirmwareVersion?.();
+		if (cached === null || cached.version !== version) {
+			cached = { version, options: buildCommandOptions(options.machineMode, version) };
+		}
+		return commandCodeCompletions(context, line.from, cmd, cached.options)
+			?? paramLetterCompletions(context, line.from, posInLine, cmd, version);
 	};
 }
 
 /** Ready-to-use extension: `@codemirror/autocomplete`'s own `autocompletion()` UI, wired to
  *  `createGcodeCompletionSource`'s source as its sole override. */
 export function gcodeCompletion(options: GcodeCompletionOptions = {}): Extension {
-	return [autocompletion({ override: [createGcodeCompletionSource(options)] }), gcodeParamInfoTheme];
+	return [
+		autocompletion({ override: [createGcodeCompletionSource(options)], icons: false, tooltipClass: () => TOOLTIP_CLASS }),
+		gcodeCompletionTheme,
+	];
 }

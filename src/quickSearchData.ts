@@ -80,9 +80,11 @@ export function flattenObjectModel(root: unknown): ReadonlyArray<string> {
 			if (value.length > 0) walk(value[0], `${prefix}[0]`);
 			return;
 		}
-		for (const key of Object.keys(value)) {
+		// DWC keeps `global` (and plugin data) in a Map, whose entries `Object.keys` does not see.
+		const record = (value instanceof Map ? Object.fromEntries(value) : value) as Record<string, unknown>;
+		for (const key of Object.keys(record)) {
 			if (key.startsWith("_")) continue;
-			const child = (value as Record<string, unknown>)[key];
+			const child = record[key];
 			const path = prefix.length > 0 ? `${prefix}.${key}` : key;
 			paths.push(path);
 			if (child !== null && typeof child === "object") walk(child, path);

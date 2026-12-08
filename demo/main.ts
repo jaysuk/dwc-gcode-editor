@@ -63,7 +63,8 @@ function editorExtensions(tabId: number, theme: ThemeController) {
 		lineNumbers(),
 		gcodeLanguage,
 		theme.extension,
-		gcodeCompletion(),
+		// A stand-in for the host's live object model, so `global.` has something to show.
+		gcodeCompletion({ getObjectModel: () => ({ global: new Map<string, unknown>([["parkX", 10], ["spoolName", "PLA black"]]) }) }),
 		gcodeQuickSearchKeymap(),
 		gcodeShortcutsHelp(),
 		gcodeLintUi(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CompletionContext, type Completion, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
+import { CompletionContext, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { createGcodeCompletionSource } from "../src/completion";
 
@@ -101,30 +101,28 @@ describe("createGcodeCompletionSource", () => {
 		expect(result).toBeNull();
 	});
 
-	it("attaches a hoverbox `info` to each parameter completion, listing every parameter of the command on its own row", () => {
-		// "G1 " offers F and H (see the earlier "remaining parameters automatically" test) - the info
-		// box attached to EITHER option must list every one of them, not just the one it's attached to,
-		// since it's a reference view of the whole command, not a per-item tooltip.
+	it("gives a parameter its whole description in the row and no second box to overlap the list", () => {
 		const result = source(contextFor("G1 ", 3));
-		const f = result!.options.find((o) => o.label === "F");
-		expect(f).toBeDefined();
-		expect(typeof f!.info).toBe("function");
-		const infoFn = f!.info as (completion: Completion) => Node;
-		const box = infoFn(f!) as HTMLElement;
-		expect(box.className).toBe("cm-gcodeParamInfo");
-		const rows = Array.from(box.querySelectorAll(".cm-gcodeParamInfoRow"));
-		const rowLetters = rows.map((row) => row.querySelector(".cm-gcodeParamInfoLetter")!.textContent);
-		expect(rowLetters).toContain("F");
-		expect(rowLetters).toContain("H");
+		const h = result!.options.find((o) => o.label === "H")!;
+		expect(h.detail!.length).toBeGreaterThan(40);
+		expect(result!.options.every((o) => o.info === undefined)).toBe(true);
 	});
 
-	it("bolds only the row matching the completion the hoverbox is attached to", () => {
-		const result = source(contextFor("G1 ", 3));
-		const f = result!.options.find((o) => o.label === "F")!;
-		const box = (f.info as (completion: Completion) => HTMLElement)(f);
-		const active = Array.from(box.querySelectorAll(".cm-gcodeParamInfoRow-active"));
-		expect(active).toHaveLength(1);
-		expect(active[0].querySelector(".cm-gcodeParamInfoLetter")!.textContent).toBe("F");
+	it("hides a command the connected firmware does not have", () => {
+		const labels = (version: string | undefined) =>
+			runSync(createGcodeCompletionSource({ getFirmwareVersion: () => version }), contextFor("M25", 3))!.options.map((o) => o.label);
+		expect(labels("3.7.0")).toContain("M25");
+		expect(labels("3.7.0")).not.toContain("M25.1");
+		expect(labels("3.7.1-rc.1")).toContain("M25.1");
+		expect(labels("3.7.1")).toContain("M25.1");
+		expect(labels(undefined)).toContain("M25.1");
+	});
+
+	it("hides a parameter the connected firmware does not have", () => {
+		const letters = (version: string) =>
+			runSync(createGcodeCompletionSource({ getFirmwareVersion: () => version }), contextFor("M581 ", 5))!.options.map((o) => o.label);
+		expect(letters("3.7.0")).not.toContain("K");
+		expect(letters("3.7.1")).toContain("K");
 	});
 
 	it("machineMode option does not exclude a mode-agnostic command", () => {

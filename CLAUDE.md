@@ -18,6 +18,14 @@ real 200 MB/5.8M-line fixture — constant-time interaction regardless of size, 
 
 ## Status
 
+**2026-12-08 (v0.17.0): one parameter list, and completion inside expressions.**
+`completion.ts` no longer draws a second "all parameters" box (`paramInfoBox`) beside the option list - it sat over the list, which is what looked like two
+editors' popups overlaid. **The `gcodeParamInfoTheme` export is gone** (replaced by `gcodeCompletionTheme`; no host used it). Rows wrap, the text colour is
+set for light and dark, the highlighted row has its own colours (one-dark drew it dimmer than the rest), and commands/letters outside the connected firmware (`since`/`until` against `getFirmwareVersion`) are not offered.
+New `expressionCompletion.ts` (`./expressionCompletion`): `var.`, `global.` (the machine's, from `getObjectModel`, plus the file's), `param.`, object-model
+paths one level at a time, functions, constants and meta keywords. It offers nothing once the typed word already equals an option, so Enter stays a newline.
+`quickSearchData.ts` reads `Map` entries, so F4 now finds machine globals (DWC's `model.global` is a Map).
+
 **2026-10-01 (v0.16.0, RELEASED: tagged and pushed; hosts pin the git tag): a core diagnostic's quick fixes show as buttons in the squiggle's tooltip.**
 `diagnostics.ts`'s `toCmDiagnostics` turns `CoreDiagnostic.fixes` into CM `actions` (one per fix, named by the fix's `title`); each applies the fix's edits shifted by
 how far the squiggle has moved since the diagnostic was made (CM maps the range through later edits; an edit inside the squiggle drops it and the next check replaces it).
