@@ -18,6 +18,14 @@ real 200 MB/5.8M-line fixture — constant-time interaction regardless of size, 
 
 ## Status
 
+**2026-12-31 (v0.18.0): the rest of DWC's Monaco - minimap, hover, parameter hints, bracket colours; all dependencies current.**
+New: `hoverDocs.ts` (`gcodeHover`, pure `hoverInfoAt`), `parameterHints.ts` (`gcodeParameterHints`, pure `parameterHintAt`; hidden while the completion list is
+open, so the v0.17.0 two-popups problem cannot return), `bracketColors.ts`, `minimap.ts` (`gcodeMinimap`: reads only the lines that fit, scrolls via
+`scrollDOM.scrollTop`, never `scrollIntoView`), `commandDocs.ts` (shared with completion) and generated `expressionDocs.ts` (signatures from
+`@duet3d/monacotokens`, LGPL-2.1; a test fails if core gains a function or constant with no description). Monaco's inline suggestions need nothing:
+DWC registers no provider for G-code. Minimap click/drag, hover and hints were seen in the demo in a real browser; not yet in a host.
+TypeScript 7, Vite 8, Vitest 5, happy-dom 21; `tsconfig.test.json` now sets `lib` ES2022 (Node 26 types no longer bring it).
+
 **2026-12-08 (v0.17.0): one parameter list, and completion inside expressions.**
 `completion.ts` no longer draws a second "all parameters" box (`paramInfoBox`) beside the option list - it sat over the list, which is what looked like two
 editors' popups overlaid. **The `gcodeParamInfoTheme` export is gone** (replaced by `gcodeCompletionTheme`; no host used it). Rows wrap, the text colour is

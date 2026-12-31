@@ -8,7 +8,11 @@
 import { lintGutter } from "@codemirror/lint";
 import { lineNumbers, EditorView } from "@codemirror/view";
 
+import { gcodeBracketColors } from "../src/bracketColors";
 import { gcodeCompletion } from "../src/completion";
+import { gcodeHover } from "../src/hoverDocs";
+import { gcodeMinimap } from "../src/minimap";
+import { gcodeParameterHints } from "../src/parameterHints";
 import { buildDocFromChunks, buildDocFromString } from "../src/docBuilder";
 import { canAutoCheck, checkDocument, gcodeLintUi } from "../src/diagnostics";
 import { createEditorInstance, type EditorInstance } from "../src/editorCore";
@@ -66,6 +70,10 @@ function editorExtensions(tabId: number, theme: ThemeController) {
 		// A stand-in for the host's live object model, so `global.` has something to show.
 		gcodeCompletion({ getObjectModel: () => ({ global: new Map<string, unknown>([["parkX", 10], ["spoolName", "PLA black"]]) }) }),
 		gcodeQuickSearchKeymap(),
+		gcodeHover(),
+		gcodeParameterHints(),
+		gcodeBracketColors(),
+		gcodeMinimap(),
 		gcodeShortcutsHelp(),
 		gcodeLintUi(),
 		gcodeLiveCheck({

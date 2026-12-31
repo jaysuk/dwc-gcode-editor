@@ -55,10 +55,11 @@ import type { Completion, CompletionContext, CompletionResult, CompletionSource 
 import { autocompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { compareFirmwareVersions, lexLine, parseFirmwareVersion, type LexedCommand, type MachineMode } from "dwc-gcode-core";
+import { lexLine, type LexedCommand, type MachineMode } from "dwc-gcode-core";
 import { COMMANDS, commandSpec } from "dwc-gcode-core/dictionary/commands";
 import type { CommandSpec, ParamSpec } from "dwc-gcode-core/dictionary/schema";
 
+import { onFirmware } from "./commandDocs.js";
 import { expressionCompletions, type ExpressionCompletionOptions } from "./expressionCompletion.js";
 
 export interface GcodeCompletionOptions extends ExpressionCompletionOptions {
@@ -75,13 +76,6 @@ function describeCommand(spec: CommandSpec): string {
 
 function commandCompletion(spec: CommandSpec): Completion {
 	return { label: spec.code, type: "keyword", detail: describeCommand(spec) };
-}
-
-/** Whether something dated `since`/`until` (first and last release that has it) exists on `version`. */
-function onFirmware(item: { since?: string; until?: string }, version: string | undefined): boolean {
-	if (version === undefined || parseFirmwareVersion(version) === null) return true;
-	if (item.since !== undefined && compareFirmwareVersions(version, item.since) < 0) return false;
-	return item.until === undefined || compareFirmwareVersions(version, item.until) <= 0;
 }
 
 function buildCommandOptions(machineMode: MachineMode | undefined, version: string | undefined): ReadonlyArray<Completion> {

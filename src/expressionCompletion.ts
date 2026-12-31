@@ -26,7 +26,7 @@ export interface ExpressionCompletionOptions {
 /** How many lines are read looking for `var`/`global` declarations. A bigger file only loses the far-off ones. */
 const MAX_SCAN_LINES = 20000;
 
-const KEYWORDS: ReadonlyArray<[string, string]> = [
+export const KEYWORDS: ReadonlyArray<[string, string]> = [
 	["abort", "stop the job or macro with a message"],
 	["break", "leave the loop"],
 	["continue", "next iteration of the loop"],
@@ -106,7 +106,7 @@ export function machineGlobals(model: unknown): ReadonlyArray<readonly [string, 
 	return [];
 }
 
-function preview(value: unknown): string {
+export function preview(value: unknown): string {
 	if (value === null || value === undefined) return "null";
 	if (typeof value === "string") return value.length > 24 ? `"${value.slice(0, 24)}…"` : `"${value}"`;
 	if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -120,7 +120,7 @@ interface Position {
 	braceDepth: number;
 }
 
-function positionIn(before: string): Position {
+export function positionIn(before: string): Position {
 	let inString = false;
 	let braceDepth = 0;
 	for (const ch of before) {
