@@ -105,6 +105,30 @@
       "types": "./dist/minimap.d.ts",
       "import": "./dist/minimap.js"
     },
+    "./liveCheck": {
+      "types": "./dist/liveCheck.d.ts",
+      "import": "./dist/liveCheck.js"
+    },
+    "./impactCheck": {
+      "types": "./dist/impactCheck.d.ts",
+      "import": "./dist/impactCheck.js"
+    },
+    "./menuFile": {
+      "types": "./dist/menuFile.d.ts",
+      "import": "./dist/menuFile.js"
+    },
+    "./indentation": {
+      "types": "./dist/indentation.d.ts",
+      "import": "./dist/indentation.js"
+    },
+    "./shortcutsHelp": {
+      "types": "./dist/shortcutsHelp.d.ts",
+      "import": "./dist/shortcutsHelp.js"
+    },
+    "./viewState": {
+      "types": "./dist/viewState.d.ts",
+      "import": "./dist/viewState.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
