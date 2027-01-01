@@ -18,6 +18,10 @@ real 200 MB/5.8M-line fixture — constant-time interaction regardless of size, 
 
 ## Status
 
+**2027-01-01 (v0.19.0): subpath exports for `liveCheck`, `impactCheck`, `menuFile`, `indentation`, `shortcutsHelp` and `viewState`.**
+They were only reachable from the package root. No source change. A new feature module needs its own entry in `package.json`'s `exports`; `editorCore`,
+`tooltipPlacement`, `commandDocs` and `expressionDocs` have none.
+
 **2026-12-31 (v0.18.0): the rest of DWC's Monaco - minimap, hover, parameter hints, bracket colours; all dependencies current.**
 New: `hoverDocs.ts` (`gcodeHover`, pure `hoverInfoAt`), `parameterHints.ts` (`gcodeParameterHints`, pure `parameterHintAt`; hidden while the completion list is
 open, so the v0.17.0 two-popups problem cannot return), `bracketColors.ts`, `minimap.ts` (`gcodeMinimap`: reads only the lines that fit, scrolls via
